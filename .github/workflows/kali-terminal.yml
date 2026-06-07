@@ -1,0 +1,60 @@
+name: Kali Linux Web Terminal (Deney Amaçlı)
+
+on:
+  workflow_dispatch: # Sadece manuel başlatmak için
+
+jobs:
+  run-kali:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Run Kali Docker, Install Tools & Setup Tunnel
+      run: |
+        # 1. En hafif Kali imajını arka planda başlat
+        docker run -d --name kali-box -p 8000:8000 kalilinux/kali-rolling sleep infinity
+        
+        # 2. Konteyner içine ttyd, curl ve ssh kurulumunu yap
+        docker exec kali-box apt-get update
+        docker exec kali-box apt-get install -y ttyd ssh curl
+        
+        # 3. Web terminalini (ttyd) konteyner içinde 8000 portunda başlat
+        # Güvenlik için giriş şifresi ekledik (Kullanıcı: admin / Şifre: Kali2026)
+        docker exec -d kali-box ttyd -p 8000 -c admin:Kali2026 bash
+        sleep 3
+
+        # 4. SSH tünelini arka planda başlat ve çıktıyı kaydet
+        ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R 80:localhost:8000 nokey@localhost.run > tunnel.txt 2>&1 &
+        sleep 5
+
+        # 5. Üretilen dinamik localhost.run linkini tunnel.txt içinden ayıkla
+        TUNNEL_URL=$(grep -oE "https://[a-zA-Z0-9.-]+\.localhost\.run" tunnel.txt | head -n 1)
+        echo "Canlı Bağlantı Linki: $TUNNEL_URL"
+
+        # 6. GitHub Pages için index.html dosyasını oluştur
+        echo "<!DOCTYPE html>
+        <html>
+        <head>
+          <title>Kali Linux Web Terminal</title>
+          <style>
+            body, iframe { margin: 0; padding: 0; width: 100%; height: 100vh; border: none; overflow: hidden; }
+          </style>
+        </head>
+        <body>
+          <iframe src='$TUNNEL_URL'></iframe>
+        </body>
+        </html>" > index.html
+
+    - name: Deploy to GitHub Pages
+      uses: peaceiris/actions-gh-pages@v4
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: .
+        publish_branch: gh-pages
+
+    - name: Keep Alive (1 Saat)
+      run: |
+        echo "Sistem aktif! GitHub Pages adresinizi kontrol edin."
+        echo "Giriş Bilgileri -> Kullanıcı: admin | Şifre: Kali2026"
+        sleep 3600

@@ -1,2 +1,0 @@
-# kali-github
-github kali
